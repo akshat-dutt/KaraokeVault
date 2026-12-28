@@ -29,6 +29,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val Eras = setOf("Retro", "90s", "2000s", "Modern")
+/** Filters of one kind widen the list; different kinds narrow it. */
+private fun kind(filter: String) = when (filter) {
+    "Favorites" -> 0
+    "Solo", "Duet" -> 1
+    in Eras -> 2
+    else -> 3
+}
+
 private val Sorts = listOf("Recently added", "Title A–Z", "Singer A–Z", "Favorites first")
 
 @Composable fun MainScreen(vm: MainViewModel = viewModel()) {
@@ -48,7 +57,7 @@ private val Sorts = listOf("Recently added", "Title A–Z", "Singer A–Z", "Fav
     val shown = remember(tracks, query, filters, sort) {
         val q = query.trim()
         val list = tracks.filter { t ->
-            filters.all { if (it == "Favorites") t.isFavorite else it in t.tags } &&
+            filters.groupBy(::kind).values.all { group -> group.any { if (it == "Favorites") t.isFavorite else it in t.tags } } &&
                 (listOf(t.title, t.singer, t.movie, t.notes) + t.tags).any { it.contains(q, ignoreCase = true) }
         }
         when (sort) {
@@ -65,6 +74,19 @@ private val Sorts = listOf("Recently added", "Title A–Z", "Singer A–Z", "Fav
                 TextButton({ showQueue = true }) { Text("Up next (${vm.queue.size})") }
                 TextButton({ showBackup = true }) { Text("Backup") }
             })
+        },
+        bottomBar = {
+            vm.queue.firstOrNull()?.let { id ->
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { showQueue = true }) {
+                            Text("Next up", color = Amber, style = MaterialTheme.typography.labelMedium)
+                            Text(tracks.find { it.videoId == id }?.title ?: id, maxLines = 1)
+                        }
+                        Button({ vm.playQueued(0) }) { Text("Play") }
+                    }
+                }
+            }
         },
         floatingActionButton = { FloatingActionButton({ adding = true }, containerColor = Amber) { Icon(Icons.Default.Add, "Add track") } }
     ) { pad ->
@@ -89,7 +111,7 @@ private val Sorts = listOf("Recently added", "Title A–Z", "Singer A–Z", "Fav
                     Text("Your songbook is empty. Share a video from YouTube, or start with the bundled songs.")
                     Button({ vm.import(null) }) { Text("Load 247-song starter library") }
                 } else Text("No songs match. Clear the search or filters.")
-            } else LazyColumn(contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            } else LazyColumn(contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 88.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shown, key = { it.id }) { t ->
                     TrackCard(t, onPlay = { vm.play(t) }, onFavorite = { vm.save(t.copy(isFavorite = !t.isFavorite)) },
                         onQueue = { vm.updateQueue(vm.queue + t.videoId); toast(context, "Added to Up next") },
